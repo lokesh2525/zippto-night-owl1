@@ -6,15 +6,34 @@ FROM orders_clean
 WHERE status = 'DELIVERED'
   AND COALESCE(is_test, FALSE) = FALSE;
 
--- Q2: Net GMV by city since launch
+-- Q2: Net GMV by city since launch (GMV - refunds)
 
+WITH delivered AS (
+    SELECT
+        order_id,
+        city,
+        gmv
+    FROM orders_clean
+    WHERE status = 'DELIVERED'
+      AND created_at >= '2026-09-28'
+),
+refunds_by_order AS (
+    SELECT
+        order_id_original AS order_id,
+        SUM(ABS(gmv)) AS refunded_gmv
+    FROM refunds_clean
+    GROUP BY order_id_original
+)
 SELECT
-    city,
-    ROUND(SUM(gmv - discount), 2) AS net_gmv
-FROM orders_clean
-WHERE status = 'DELIVERED'
-  AND created_at >= '2026-09-28'
-GROUP BY city
+    d.city,
+    ROUND(
+        SUM(d.gmv - COALESCE(r.refunded_gmv, 0)),
+        2
+    ) AS net_gmv
+FROM delivered d
+LEFT JOIN refunds_by_order r
+    ON d.order_id = r.order_id
+GROUP BY d.city
 ORDER BY net_gmv DESC;
 
 -- Q3: Share of night orders
