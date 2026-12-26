@@ -14,7 +14,7 @@ This analysis evaluates Zippto's late-night order performance using SQL and Duck
 - **Order performance:** Based on delivered orders unless cancellation analysis is explicitly stated.
 - **Repeat night customer:** A customer with at least two delivered night orders.
 - **AOV:** Gross merchandise value divided by delivered orders.
-- **Net GMV:** GMV minus discount.
+- **Net GMV:** Gross GMV minus refunded GMV. Discounts are not subtracted for this metric.
 - **Net revenue:** 22% of (GMV minus discount) plus delivery fee.
 - **Night variable cost:** ?7 packaging + ?58 rider cost = ?65 per order.
 
@@ -38,14 +38,33 @@ WHERE status = 'DELIVERED'
 
 **SQL**
 ```sql
+WITH delivered AS (
+    SELECT
+        order_id,
+        city,
+        gmv
+    FROM orders_clean
+    WHERE status = 'DELIVERED'
+      AND created_at >= TIMESTAMP '2026-09-28 00:00:00'
+      AND COALESCE(is_test, FALSE) = FALSE
+),
+refunds_by_order AS (
+    SELECT
+        order_id_original AS order_id,
+        SUM(ABS(gmv)) AS refunded_gmv
+    FROM refunds_clean
+    GROUP BY order_id_original
+)
 SELECT
-    city,
-    ROUND(SUM(gmv - discount), 2) AS net_gmv
-FROM orders_clean
-WHERE status = 'DELIVERED'
-  AND created_at >= TIMESTAMP '2026-09-28 00:00:00'
-  AND COALESCE(is_test, FALSE) = FALSE
-GROUP BY city
+    d.city,
+    ROUND(
+        SUM(d.gmv - COALESCE(r.refunded_gmv, 0)),
+        2
+    ) AS net_gmv
+FROM delivered d
+LEFT JOIN refunds_by_order r
+    ON d.order_id = r.order_id
+GROUP BY d.city
 ORDER BY net_gmv DESC;
 ```
 
@@ -53,10 +72,10 @@ ORDER BY net_gmv DESC;
 
 | City | Net GMV |
 |---|---:|
-| Bengaluru | ?32,091,202.91 |
-| Mumbai | ?29,137,953.11 |
-| Gurugram | ?16,988,364.42 |
-| Hyderabad | ?16,775,099.24 |
+| Bengaluru | ₹32,123,771.74 |
+| Mumbai | ₹29,164,027.49 |
+| Gurugram | ₹17,017,372.66 |
+| Hyderabad | ₹16,815,852.52 |
 
 **Business insight:** Bengaluru contributes the highest net GMV, followed by Mumbai.
 

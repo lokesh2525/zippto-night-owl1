@@ -9,6 +9,5 @@ for file in data_path.rglob("*.csv"):
     print("\nFILE:", file.name)
     print("Rows and columns:", df.shape)
     print("Columns:", df.columns.tolist())
-    print(df.head())
     print("Missing values:")
     print(df.isnull().sum())
