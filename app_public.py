@@ -1,5 +1,4 @@
 ﻿import streamlit as st
-import duckdb
 import pandas as pd
 import plotly.express as px
 from pathlib import Path
@@ -33,6 +32,7 @@ h1, h2, h3 {
 
 st.title("🌙 Zippto Night Owl")
 st.caption("Late-night commerce | Growth, Unit Economics & Profitability")
+
 st.info(
     "Public dashboard built exclusively from aggregated business metrics. "
     "No individual customer or transaction records are exposed."
@@ -40,41 +40,71 @@ st.info(
 
 @st.cache_data
 def load_data():
-    overall = pd.read_csv(DATA_DIR / "demo_overall.csv")
-    city = pd.read_csv(DATA_DIR / "demo_city.csv")
-
-    metadata = pd.DataFrame([{
-        "launch_date": "DEMO",
-        "last_data_date": "DEMO"
-    }])
-
+    overall = pd.read_csv(DATA_DIR / "overall_summary.csv")
+    city = pd.read_csv(DATA_DIR / "city_summary.csv")
+    metadata = pd.read_csv(DATA_DIR / "project_metadata.csv")
     return overall, city, metadata
 
 try:
     overall, city, metadata = load_data()
-except Exception as error:
-    st.error(f"Demo data loading error: {error}")
-    st.stop()
 
-day = overall[overall["time_band"] == "Day"].iloc[0]
-night = overall[overall["time_band"] == "Night"].iloc[0]
+    required_overall = {
+        "time_band", "total_orders", "total_gmv",
+        "net_revenue", "total_contribution",
+        "contribution_per_order", "aov"
+    }
+
+    if not required_overall.issubset(overall.columns):
+        st.error("Overall summary CSV is missing required columns.")
+        st.stop()
+
+    if not {"city", "time_band", "contribution_per_order"}.issubset(city.columns):
+        st.error("City summary CSV is missing required columns.")
+        st.stop()
+
+    day = overall[overall["time_band"] == "Day"].iloc[0]
+    night = overall[overall["time_band"] == "Night"].iloc[0]
+
+except Exception as error:
+    st.error(f"Actual aggregate data loading error: {error}")
+    st.stop()
 
 st.subheader("Executive Overview")
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Total Delivered Orders", f"{int(overall.total_orders.sum()):,}")
-c2.metric("Day Contribution", f"₹{day.total_contribution:,.0f}")
-c3.metric("Night Contribution", f"₹{night.total_contribution:,.0f}")
-c4.metric("Night Contribution / Order", f"₹{night.contribution_per_order:,.2f}")
+
+c1.metric(
+    "Total Delivered Orders",
+    f"{int(overall['total_orders'].sum()):,}"
+)
+c2.metric(
+    "Day Contribution",
+    f"₹{day['total_contribution']:,.0f}"
+)
+c3.metric(
+    "Night Contribution",
+    f"₹{night['total_contribution']:,.0f}"
+)
+c4.metric(
+    "Night Contribution / Order",
+    f"₹{night['contribution_per_order']:,.2f}"
+)
 
 st.divider()
 st.subheader("Day vs Night Performance")
 
 a, b, c, d = st.columns(4)
-a.metric("Day AOV", f"₹{day.aov:,.2f}")
-b.metric("Night AOV", f"₹{night.aov:,.2f}")
-c.metric("Day Orders", f"{int(day.total_orders):,}")
-d.metric("Night Orders", f"{int(night.total_orders):,}")
+
+a.metric("Day AOV", f"₹{day['aov']:,.2f}")
+b.metric("Night AOV", f"₹{night['aov']:,.2f}")
+c.metric("Day Orders", f"{int(day['total_orders']):,}")
+d.metric("Night Orders", f"{int(night['total_orders']):,}")
+
+night_share = (
+    night["total_orders"] / overall["total_orders"].sum()
+) * 100
+
+st.metric("Night Order Share", f"{night_share:.2f}%")
 
 chart1, chart2 = st.columns(2)
 
@@ -137,28 +167,57 @@ st.plotly_chart(fig, use_container_width=True)
 st.subheader("City-wise Business Summary")
 
 display = city.copy()
-display["total_gmv"] = display["total_gmv"].map(lambda x: f"₹{x:,.2f}")
-display["net_revenue"] = display["net_revenue"].map(lambda x: f"₹{x:,.2f}")
-display["total_contribution"] = display["total_contribution"].map(lambda x: f"₹{x:,.2f}")
-display["contribution_per_order"] = display["contribution_per_order"].map(lambda x: f"₹{x:,.2f}")
-display["aov"] = display["aov"].map(lambda x: f"₹{x:,.2f}")
-display["total_orders"] = display["total_orders"].map(lambda x: f"{x:,}")
+
+currency_columns = [
+    "total_gmv", "net_revenue", "variable_cost",
+    "variable_contribution", "store_cost",
+    "total_contribution", "contribution_per_order", "aov"
+]
+
+for column in currency_columns:
+    if column in display.columns:
+        display[column] = display[column].map(
+            lambda x: f"₹{x:,.2f}"
+        )
+
+display["total_orders"] = display["total_orders"].map(
+    lambda x: f"{int(x):,}"
+)
 
 st.dataframe(display, use_container_width=True, hide_index=True)
 
 st.divider()
 st.subheader("Business Insights")
 
-st.markdown("""
-- **Day operations:** The illustrative demo dataset shows positive contribution.
-- **Night operations:** The illustrative demo dataset shows negative contribution.
-- **City-level differences:** The demo highlights how profitability can vary across cities.
-- **Fixed costs:** Store operating costs can materially affect night-time profitability.
+worst_city = night_city.sort_values(
+    "contribution_per_order"
+).iloc[0]
+
+best_city = night_city.sort_values(
+    "contribution_per_order", ascending=False
+).iloc[0]
+
+st.markdown(f"""
+- **Day operations:** Generated positive total contribution of ₹{day['total_contribution']:,.2f}.
+- **Night operations:** Recorded negative total contribution of ₹{night['total_contribution']:,.2f}.
+- **Night order share:** {night_share:.2f}% of delivered orders.
+- **Lowest night profitability:** {worst_city['city']} at ₹{worst_city['contribution_per_order']:,.2f} contribution per order.
+- **Best night profitability:** {best_city['city']} at ₹{best_city['contribution_per_order']:,.2f} contribution per order.
+- **Business implication:** Night operations need city-level cost and pricing optimisation.
 """)
 
+st.divider()
+st.subheader("Analysis Information")
+
+meta = metadata.iloc[0]
+
+m1, m2, m3 = st.columns(3)
+m1.metric("Launch Date", str(meta["launch_date"]))
+m2.metric("Last Data Date", str(meta["last_data_date"]))
+m3.metric("Nights Analysed", str(meta["nights_in_analysis"]))
+
 st.caption(
-    "Source: Synthetic demonstration dataset | "
-    f"Analysis period: {metadata.iloc[0]['launch_date']} to "
-    f"{metadata.iloc[0]['last_data_date']} | "
-    "Currency: INR"
+    "Source: Aggregate-only business dataset | "
+    f"Analysis period: {meta['launch_date']} to {meta['last_data_date']} | "
+    "Currency: INR | No individual-level records displayed."
 )
