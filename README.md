@@ -1,3 +1,5 @@
+[🌐 **Live Dashboard – Zippto Night Owl**](https://zippto-night-owl-demo.streamlit.app/)
+
 # \# 🌙 Zippto Night Owl – Late-Night Business Analytics
 
 # 
@@ -84,7 +86,7 @@
 
 # 5\. \*\*Free Delivery Experiment\*\* – Experiment-group performance and contribution.
 
-# 6\. \*\*Order-level Drilldown\*\* – Filtered order records with CSV export.
+# 6. **Privacy-safe Aggregates** – City, hour-band, week and experiment-group filters; no order-level drilldown or customer/transaction exports.
 
 # 
 
@@ -94,7 +96,7 @@
 
 # \- City
 
-# \- Date range
+# \- Week
 
 # \- Hour band
 
@@ -427,4 +429,3 @@
 # 
 
 # \*Zippto Night Owl – Data-driven decisions for sustainable late-night operations.\*
-
